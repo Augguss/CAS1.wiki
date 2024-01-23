@@ -98,9 +98,10 @@ Découpage en semaines selon étapes
 #### Semaine 3 - 
 
 - Tests d'accès au 2 services depuis le client Windows, par IP
-- Si réussi par IP, configuration du reverse proxy et affinement des restrictions pour y accéder que par nom, https, et que ça passe par le reverse proxy
+- Configuration du reverse proxy, tests avec juste wordpress (avec reverse proxy, https, etc.) si fonctionnel pour 1, check config pour le reste
 
 #### Semaine 4 - 
 
 - Si le reverse proxy est en place correctement, on peut commencer a rechercher pour lier le CAS LDAP au services pour mettre en place le SSO
 
+ [Mise en service.md](Mise en service.md) 
