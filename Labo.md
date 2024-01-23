@@ -4,7 +4,7 @@
 
 ## Schéma
 
-![CAS1-Schéma1](assets/CAS1-Schéma1.png)
+![CAS1-Schéma1](assets/CAS1-Schema1.png)
 
 ## Spécifications
 
