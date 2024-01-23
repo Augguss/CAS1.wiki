@@ -103,5 +103,3 @@ Découpage en semaines selon étapes
 #### Semaine 4 - 
 
 - Si le reverse proxy est en place correctement, on peut commencer a rechercher pour lier le CAS LDAP au services pour mettre en place le SSO
-
- [Mise en service.md](Mise en service.md) 
