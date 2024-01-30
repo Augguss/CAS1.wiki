@@ -99,3 +99,545 @@ cpnv@cas1-dockerctrl:~$
 ```
 
 SRC : https://docs.docker.com/engine/install/debian/
+
+## Premiers test docker compose
+
+```yaml
+sudo nano compose.yaml
+
+[Test Compose LDAP]
+
+version: '2'
+services:
+  ldap:
+    image: osixia/openldap:1.5.0
+    container_name: ldap
+    environment:
+        - LDAP_ORGANISATION=rahasak
+        - LDAP_DOMAIN=rahasak.com
+        - LDAP_BASE_DN=dc=rahasak,dc=com
+        - LDAP_ADMIN_PASSWORD=rahasak
+    ports:
+        - 389:389 
+        - 636:636 
+```
+
+```markdown
+> Commandes Docker
+
+[Liste les containers actifs]
+docker ps
+[Up / Down Compose en entier]
+sudo docker compose up -d
+sudo docker compose down -d
+
+docker exec -it <mycontainer> bash
+docker exec -it <mycontainer> ip addr
+docker exec -it <mycontainer> sh
+```
+
+```markdown
+sudo nano compose.yaml
+[Modify Compose LDAP for CAS]
+
+Adresse ldap.cpnv-cas1.ch
+Domaine de base dc=cpnv-cas1,dc=ch
+Utilisateur dc=People,dc=cpnv-cas1,dc=ch
+Protocole LDAPS
+Port 389 : Port LDAP de base
+Port 636 : Port LDAPS
+
+L'annuaire aura 2 utilisateurs
+- user01 -> password : Pa$$w0rd301
+- user02 -> password : Pa$$w0rd302
+```
+
+```yaml
+sudo nano compose.yaml
+
+[Test Compose LDAP]
+
+version: '2'
+services:
+  ldap:
+    image: osixia/openldap:1.5.0
+    container_name: ldap
+    environment:
+        - LDAP_ORGANISATION=cpnvcas1
+        - LDAP_DOMAIN=cpnvcas1.ch
+        - LDAP_BASE_DN=dc=cpnvcas1,dc=ch
+        - LDAP_ADMIN_PASSWORD=Passw0rd
+    ports:
+        - 389:389 
+        - 636:636 
+```
+
+```
+ldapsearch -x -h 192.168.2.61 -p 389 -D "testuser@ldap.thoughtspot.com" -W -b "dc=ldap,dc=thoughtspot,dc=com" cn
+
+docker exec -it <mycontainer> bash
+
+ldapsearch -x -h 172.22.0.2 -p 389 -D "admin@cpnvcas1.ch" -W -b "dc=cpnvcas1,dc=ch" cn
+
+ldapsearch -x -h 172.23.0.2 -D 'admin@cpnvcas1.ch' -W -b 'cn=users,dc=cpnvcas1,dc=ch'
+
+ldapsearch -x -h 172.24.0.2 -D 'admin@cas.ch' -W -b 'cn=users,dc=cas,dc=ch'
+
+ldapsearch -x -b dc=cas,dc=cas,dc=ch -D "cn=admin,dc=cas,dc=cas,dc=ch" -w admin
+
+```
+
+```yaml
+version: '2'
+services:
+  ldap:
+    image: osixia/openldap:1.2.0
+    container_name: ldap
+    command: --copy-service
+    environment:
+      LDAP_SSL_HELPER_PREFIX: "ldap"
+      LDAP_TLS_VERIFY_CLIENT: "never"
+    tty: true
+    stdin_open: true
+    volumes:
+      - ./ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom
+    ports:
+      - "389:389"
+      - "636:636"
+    domainname: "ldap.example.org" # important: same as hostname
+    hostname: "ldap.example.org"
+```
+
+```
+That's the structure you'll find:
+
+- dc=example,dc=org
+    - cn=**admin**
+    - ou=**Groups**
+        - cn=**Administrator**
+        - cn=**Developers**
+    - ou=**People**
+        - cn=**leonardo**
+        - cn=**marpontes**
+        - cn=**zach**
+```
+
+```
+ldapsearch -x -b dc=example,dc=org -D "cn=admin,dc=example,dc=org" -w admin
+```
+
+SRC : https://garagenum.gitlab.io/doc/divers/devops/sso/sso-ldap/
+
+## Add USERS LDAP - Base OK
+
+```yml
+cpnv@cas1-dockerctrl:~$ cat docker-compose.yml
+version: '2'
+services:
+  ldap:
+    image: osixia/openldap:1.2.0
+    container_name: ldap
+    command: --copy-service
+    environment:
+      LDAP_SSL_HELPER_PREFIX: "ldap"
+      LDAP_TLS_VERIFY_CLIENT: "never"
+    tty: true
+    stdin_open: true
+    volumes:
+      - ./ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom
+    ports:
+      - "389:389"
+      - "636:636"
+    domainname: "ldap.example.org" # important: same as hostname
+    hostname: "ldap.example.org"
+cpnv@cas1-dockerctrl:~$
+```
+
+```yml
+cpnv@cas1-dockerctrl:~/ldif$ cat directory.ldif
+
+# --- OUs -------------------------------------
+
+dn: ou=Groups,dc=example,dc=org
+objectClass: organizationalunit
+objectClass: top
+ou: Groups
+
+dn: ou=People,dc=example,dc=org
+objectClass: organizationalunit
+objectClass: top
+ou: People
+
+
+# --- People ----------------------------------
+
+dn: cn=marpontes,ou=People,dc=example,dc=org
+objectClass: person
+objectClass: inetOrgPerson
+objectClass: organizationalPerson
+objectClass: top
+cn: marpontes
+userpassword: pass
+givenname: Marcello
+sn: Pontes
+mail: marcello@oncase.com.br
+uid: 1001
+
+dn: cn=zach,ou=People,dc=example,dc=org
+objectClass: person
+objectClass: inetOrgPerson
+objectClass: organizationalPerson
+objectClass: top
+cn: zach
+userpassword: pass
+givenname: Zachary
+sn: Zeus
+mail: zach@oncase.com.br
+uid: 1002
+
+dn: cn=leonardo,ou=People,dc=example,dc=org
+objectClass: person
+objectClass: inetOrgPerson
+objectClass: organizationalPerson
+objectClass: top
+cn: leonardo
+userpassword: pass
+givenname: Leonardo
+sn: Luiz
+mail: zach@oncase.com.br
+uid: 1003
+
+
+# --- Groups ----------------------------------
+
+dn: cn=Administrator,ou=Groups,dc=example,dc=org
+objectClass: groupofuniquenames
+objectClass: top
+ou: Groups
+cn: Administrator
+uniquemember: cn=marpontes, ou=People, dc=example,dc=org
+
+dn: cn=Developers,ou=Groups,dc=example,dc=org
+objectClass: groupofuniquenames
+objectClass: top
+ou: Groups
+cn: Administrator
+uniquemember: cn=marpontes, ou=People, dc=example,dc=org
+uniquemember: cn=zach, ou=People, dc=example,dc=org
+uniquemember: cn=leonardo, ou=People, dc=example,dc=org
+
+cpnv@cas1-dockerctrl:~/ldif$
+```
+
+### Modifications pour CAS1 : users
+
+```yml
+cpnv@cas1-dockerctrl:~$ cat docker-compose.yml
+
+version: '2'
+services:
+  ldap:
+    image: osixia/openldap:1.2.0
+    container_name: ldap
+    command: --copy-service
+    environment:
+      LDAP_SSL_HELPER_PREFIX: "ldap"
+      LDAP_TLS_VERIFY_CLIENT: "never"
+    tty: true
+    stdin_open: true
+    volumes:
+      - ./ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom
+    ports:
+      - "389:389"
+      - "636:636"
+    domainname: "ldap.example.org" # important: same as hostname
+    hostname: "ldap.example.org"
+
+cpnv@cas1-dockerctrl:~$
+```
+
+```yml
+cpnv@cas1-dockerctrl:~/ldif$ cat directory.ldif
+# --- OUs -------------------------------------
+
+dn: ou=Groups,dc=example,dc=org
+objectClass: organizationalunit
+objectClass: top
+ou: Groups
+
+dn: ou=People,dc=example,dc=org
+objectClass: organizationalunit
+objectClass: top
+ou: People
+
+# --- People ----------------------------------
+
+dn: cn=user1,ou=People,dc=example,dc=org
+objectClass: person
+objectClass: inetOrgPerson
+objectClass: organizationalPerson
+objectClass: top
+cn: user1
+userpassword: pass
+givenname: User1
+sn: Name1
+mail: user1@oncase.com.br
+userPassword: password
+uid: 1001
+
+dn: cn=user2,ou=People,dc=example,dc=org
+objectClass: person
+objectClass: inetOrgPerson
+objectClass: organizationalPerson
+objectClass: top
+cn: user2
+userpassword: pass
+givenname: User2
+sn: Name2
+mail: user2@oncase.com.br
+userPassword: password
+uid: 1002
+
+# --- Groups ----------------------------------
+
+dn: cn=Administrator,ou=Groups,dc=example,dc=org
+objectClass: groupofuniquenames
+objectClass: top
+ou: Groups
+cn: Administrator
+uniquemember: cn=user1,ou=People,dc=example,dc=org
+uniquemember: cn=user2,ou=People,dc=example,dc=org
+
+dn: cn=Developers,ou=Groups,dc=example,dc=org
+objectClass: groupofuniquenames
+objectClass: top
+ou: Groups
+cn: Administrator
+uniquemember: cn=user1,ou=People,dc=example,dc=org
+uniquemember: cn=user2,ou=People,dc=example,dc=org
+
+cpnv@cas1-dockerctrl:~/ldif$
+```
+
+
+```
+ldapsearch -x -b dc=example,dc=org -D "cn=admin,dc=example,dc=org" -w admin
+
+ldapsearch -x -b dc=example,dc=org -D "cn=admin,dc=example,dc=org" -w admin '(givenname=User2)'
+
+ldapsearch -x -b dc=example,dc=org -D "cn=user2,ou=People,dc=example,dc=org" -w pass
+```
+
+### Modification CAS : dc=example 
+
+```yml
+cpnv@cas1-dockerctrl:~$ cat docker-compose.yml
+
+version: '2'
+services:
+  ldap:
+    image: osixia/openldap:1.2.0
+    container_name: ldap
+    command: --copy-service
+    environment:
+      LDAP_SSL_HELPER_PREFIX: "ldap"
+      LDAP_TLS_VERIFY_CLIENT: "never"
+    tty: true
+    stdin_open: true
+    volumes:
+      - ./ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom
+    ports:
+      - "389:389"
+      - "636:636"
+    domainname: "ldap.example.org" # important: same as hostname
+    hostname: "ldap.example.org"
+
+cpnv@cas1-dockerctrl:~$
+```
+
+```yml
+cpnv@cas1-dockerctrl:~/ldif$ cat directory.ldif
+# --- OUs -------------------------------------
+
+dn: ou=Groups,dc=example,dc=org
+objectClass: organizationalunit
+objectClass: top
+ou: Groups
+
+dn: ou=People,dc=example,dc=org
+objectClass: organizationalunit
+objectClass: top
+ou: People
+
+# --- People ----------------------------------
+
+dn: cn=user1,ou=People,dc=example,dc=org
+objectClass: person
+objectClass: inetOrgPerson
+objectClass: organizationalPerson
+objectClass: top
+cn: user1
+userpassword: pass
+givenname: User1
+sn: Name1
+mail: user1@oncase.com.br
+userPassword: password
+uid: 1001
+
+dn: cn=user2,ou=People,dc=example,dc=org
+objectClass: person
+objectClass: inetOrgPerson
+objectClass: organizationalPerson
+objectClass: top
+cn: user2
+userpassword: pass
+givenname: User2
+sn: Name2
+mail: user2@oncase.com.br
+userPassword: password
+uid: 1002
+
+# --- Groups ----------------------------------
+
+dn: cn=Administrator,ou=Groups,dc=example,dc=org
+objectClass: groupofuniquenames
+objectClass: top
+ou: Groups
+cn: Administrator
+uniquemember: cn=user1,ou=People,dc=example,dc=org
+uniquemember: cn=user2,ou=People,dc=example,dc=org
+
+dn: cn=Developers,ou=Groups,dc=example,dc=org
+objectClass: groupofuniquenames
+objectClass: top
+ou: Groups
+cn: Administrator
+uniquemember: cn=user1,ou=People,dc=example,dc=org
+uniquemember: cn=user2,ou=People,dc=example,dc=org
+
+cpnv@cas1-dockerctrl:~/ldif$
+```
+
+### Modifications CAS : dc=cas - Semi OK
+
+```
+Adresse ldap.cpnv-cas1.ch
+Domaine de base dc=cpnv-cas1,dc=ch
+Utilisateur dc=People,dc=cpnv-cas1,dc=ch
+Protocole LDAPS
+Port 389 : Port LDAP de base
+Port 636 : Port LDAPS
+
+L'annuaire aura 2 utilisateurs
+- user01 -> password : Pa$$w0rd301
+- user02 -> password : Pa$$w0rd302
+```
+
+```yml
+cpnv@cas1-dockerctrl:~$ cat docker-compose.yml
+
+version: '2'
+services:
+  ldap:
+    image: osixia/openldap:1.2.0
+    container_name: ldap
+    command: --copy-service
+    environment:
+      LDAP_SSL_HELPER_PREFIX: "ldap"
+      LDAP_TLS_VERIFY_CLIENT: "never"
+      LDAP_ORGANISATION: "cas"
+      LDAP_DOMAIN: "cas.local"
+      LDAP_BASE_DN: "dc=cas,dc=local"
+      LDAP_ADMIN_PASSWORD: "password"
+    tty: true
+    stdin_open: true
+    volumes:
+      - ./ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom
+    ports:
+      - "389:389"
+      - "636:636"
+    domainname: "ldap.cas.local" # important: same as hostname
+    hostname: "ldap.cas.local"
+
+cpnv@cas1-dockerctrl:~$
+```
+
+```yml
+cpnv@cas1-dockerctrl:~/ldif$ cat directory.ldif
+# --- OUs -------------------------------------
+
+dn: ou=Groups,dc=cas,dc=local
+objectClass: organizationalunit
+objectClass: top
+ou: Groups
+
+dn: ou=People,dc=cas,dc=local
+objectClass: organizationalunit
+objectClass: top
+ou: People
+
+# --- People ----------------------------------
+
+dn: cn=user1,ou=People,dc=cas,dc=local
+objectClass: person
+objectClass: inetOrgPerson
+objectClass: organizationalPerson
+objectClass: top
+cn: user1
+givenname: User1
+sn: Name1
+mail: user1@oncase.com.br
+userpassword: Pa$$w0rd301
+uid: 1001
+
+dn: cn=user2,ou=People,dc=cas,dc=local
+objectClass: person
+objectClass: inetOrgPerson
+objectClass: organizationalPerson
+objectClass: top
+cn: user2
+givenname: User2
+sn: Name2
+mail: user2@oncase.com.br
+userpassword: Pa$$w0rd302
+uid: 1002
+
+# --- Groups ----------------------------------
+
+dn: cn=Administrator,ou=Groups,dc=cas,dc=local
+objectClass: groupofuniquenames
+objectClass: top
+ou: Groups
+cn: Administrator
+uniquemember: cn=user1,ou=People,dc=cas,dc=local
+uniquemember: cn=user2,ou=People,dc=cas,dc=local
+
+dn: cn=Developers,ou=Groups,dc=cas,dc=local
+objectClass: groupofuniquenames
+objectClass: top
+ou: Groups
+cn: Administrator
+uniquemember: cn=user1,ou=People,dc=cas,dc=local
+uniquemember: cn=user2,ou=People,dc=cas,dc=local
+
+cpnv@cas1-dockerctrl:~/ldif$
+```
+
+```
+[Test OK]
+ldapsearch -x -b dc=cas,dc=local -D "cn=admin,dc=cas,dc=local" -w password
+
+```
+
+```
+    environment:
+        - LDAP_ORGANISATION=cas
+        - LDAP_DOMAIN=cas.local
+        - "LDAP_BASE_DN=dc=cas,dc=local"
+        - LDAP_ADMIN_PASSWORD=password
+```
+
+```
+Pa$$w0rd301 passe pas, reteste avec des "" ou echapés / \
+```
+
