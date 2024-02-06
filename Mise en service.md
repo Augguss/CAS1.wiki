@@ -102,6 +102,8 @@ SRC : https://docs.docker.com/engine/install/debian/
 
 ## Premiers test docker compose
 
+### LDAP
+
 ```yaml
 sudo nano compose.yaml
 
@@ -135,6 +137,42 @@ docker exec -it <mycontainer> bash
 docker exec -it <mycontainer> ip addr
 docker exec -it <mycontainer> sh
 ```
+
+```markdown
+# Stop all containers
+sudo docker stop `sudo docker ps -qa`
+
+# Remove all containers
+sudo docker rm `sudo docker ps -qa`
+
+# Remove all images
+sudo docker rmi -f `sudo docker images -qa `
+
+# Remove all volumes
+sudo docker volume rm $(sudo docker volume ls -q)
+sudo docker volume rm $(sudo docker volume ls -qf dangling="true")
+
+# Remove all networks
+sudo docker network rm `sudo docker network ls -q`
+
+# All Remove
+sudo docker stop `sudo docker ps -qa`
+sudo docker rm `sudo docker ps -qa`
+sudo docker rmi -f `sudo docker images -qa `
+sudo docker volume rm $(sudo docker volume ls -q)
+sudo docker volume rm $(sudo docker volume ls -qf dangling="true")
+
+# Your installation should now be all fresh and clean.
+
+# The following commands should not output any items:
+sudo docker ps -a
+sudo docker images -a
+sudo docker volume ls
+
+# The following command show only show the default networks:
+sudo docker network ls
+```
+
 
 ```markdown
 sudo nano compose.yaml
@@ -329,7 +367,7 @@ uniquemember: cn=leonardo, ou=People, dc=example,dc=org
 cpnv@cas1-dockerctrl:~/ldif$
 ```
 
-### Modifications pour CAS1 : users
+#### Modifications pour CAS1 : users
 
 ```yml
 cpnv@cas1-dockerctrl:~$ cat docker-compose.yml
@@ -428,7 +466,7 @@ ldapsearch -x -b dc=example,dc=org -D "cn=admin,dc=example,dc=org" -w admin '(gi
 ldapsearch -x -b dc=example,dc=org -D "cn=user2,ou=People,dc=example,dc=org" -w pass
 ```
 
-### Modification CAS : dc=example 
+#### Modification CAS : dc=example 
 
 ```yml
 cpnv@cas1-dockerctrl:~$ cat docker-compose.yml
@@ -518,7 +556,7 @@ uniquemember: cn=user2,ou=People,dc=example,dc=org
 cpnv@cas1-dockerctrl:~/ldif$
 ```
 
-### Modifications CAS : dc=cas - Semi OK
+#### Modifications CAS : dc=cas - Semi OK
 
 ```
 Adresse ldap.cpnv-cas1.ch
@@ -625,6 +663,7 @@ cpnv@cas1-dockerctrl:~/ldif$
 
 ```
 [Test OK]
+
 ldapsearch -x -b dc=cas,dc=local -D "cn=admin,dc=cas,dc=local" -w password
 
 ```
@@ -640,4 +679,131 @@ ldapsearch -x -b dc=cas,dc=local -D "cn=admin,dc=cas,dc=local" -w password
 ```
 Pa$$w0rd301 passe pas, reteste avec des "" ou echapés / \
 ```
+
+https://docs.ruan.dev/docker/openldap-with-ui/
+
+### WordPress
+
+Specs
+```
+- wordpress.cpnv-cas1.ch
+- Configuration de la connexion unique (SSO) pour Word Press
+- Les utilisateurs `user01` et `user02` ont un compte validé sur ce serveur
+```
+
+SSO ? 
+![](Pasted%20image%2020240206140929.png)
+#### Wordpress base
+[Source](https://github.com/docker/awesome-compose/blob/master/wordpress-mysql/compose.yaml)
+
+```yaml
+services:
+  db:
+    # We use a mariadb image which supports both amd64 & arm64 architecture
+    image: mariadb:10.6.4-focal
+    # If you really want to use MySQL, uncomment the following line
+    #image: mysql:8.0.27
+    command: '--default-authentication-plugin=mysql_native_password'
+    volumes:
+      - db_data:/var/lib/mysql
+    restart: always
+    environment:
+      - MYSQL_ROOT_PASSWORD=somewordpress
+      - MYSQL_DATABASE=wordpress
+      - MYSQL_USER=wordpress
+      - MYSQL_PASSWORD=wordpress
+    expose:
+      - 3306
+      - 33060
+  wordpress:
+    image: wordpress:latest
+    ports:
+      - 80:80
+    restart: always
+    environment:
+      - WORDPRESS_DB_HOST=db
+      - WORDPRESS_DB_USER=wordpress
+      - WORDPRESS_DB_PASSWORD=wordpress
+      - WORDPRESS_DB_NAME=wordpress
+volumes:
+  db_data:
+
+```
+
+First test wordpress + LDAP
+```yaml 
+version: '2'
+services:
+  ldap:
+    image: osixia/openldap:1.2.0
+    container_name: ldap
+    command: --copy-service
+    environment:
+      LDAP_SSL_HELPER_PREFIX: "ldap"
+      LDAP_TLS_VERIFY_CLIENT: "never"
+      LDAP_ORGANISATION: "cas"
+      LDAP_DOMAIN: "cas.local"
+      LDAP_BASE_DN: "dc=cas,dc=local"
+      LDAP_ADMIN_PASSWORD: "password"
+    tty: true
+    stdin_open: true
+    volumes:
+      - ./ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom
+    ports:
+      - "389:389"
+      - "636:636"
+    domainname: "ldap.cas.local" # important: same as hostname
+    hostname: "ldap.cas.local"
+  db:
+    # We use a mariadb image which supports both amd64 & arm64 architecture
+    image: mariadb:10.6.4-focal
+    # If you really want to use MySQL, uncomment the following line
+    #image: mysql:8.0.27
+    command: '--default-authentication-plugin=mysql_native_password'
+    volumes:
+      - db_data:/var/lib/mysql
+    restart: always
+    environment:
+      - MYSQL_ROOT_PASSWORD=somewordpress
+      - MYSQL_DATABASE=wordpress
+      - MYSQL_USER=wordpress
+      - MYSQL_PASSWORD=wordpress
+    expose:
+      - 3306
+      - 33060
+  wordpress:
+    image: wordpress:latest
+    ports:
+      - 80:80
+    restart: always
+    environment:
+      - WORDPRESS_DB_HOST=db
+      - WORDPRESS_DB_USER=wordpress
+      - WORDPRESS_DB_PASSWORD=wordpress
+      - WORDPRESS_DB_NAME=wordpress
+volumes:
+  db_data:
+```
+
+Check Container IP 
+```
+sudo docker inspect f88551508687 | grep '"IPAddress"'
+
+[Output]
+cpnv@cas1-dockerctrl:~$ sudo docker inspect f88551508687 | grep '"IPAddress"'
+            "IPAddress": "",
+                    "IPAddress": "172.21.0.2",
+
+```
+
+Test WordPress
+```
+On local PC 
+
+URL : http://10.0.0.100:80
+
+[Output]
+```
+
+![](Pasted%20image%2020240206102909.png)
 
