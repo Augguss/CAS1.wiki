@@ -662,9 +662,42 @@ cpnv@cas1-dockerctrl:~/ldif$
 ```
 
 ```
-[Test OK]
-
+[Test OK List all content of LDAP]
 ldapsearch -x -b dc=cas,dc=local -D "cn=admin,dc=cas,dc=local" -w password
+
+----------------------------------------------------------------------------------------------
+[Tests search users]
+
+ldapsearch -x -h 192.168.2.61 -p 389 -D "testuser@ldap.thoughtspot.com" -W -b "dc=ldap,dc=thoughtspot,dc=com" cn
+
+ldapsearch -x -h 192.168.2.61 -p 389 -D "user1@cas.local" -W -b "dc=cas,dc=local" cn
+
+ldapsearch -x "cn=user1,ou=People,dc=cas,dc=local" -W -b "dc=cas,dc=local" cn
+
+ldapsearch -x -h 192.168.2.61 -p 389 -D "cn=user1,ou=People,dc=cas,dc=local" -W -b "dc=cas,dc=local" cn
+----------------------------------------------------------------------------------------------
+root@ldap:/# ldapsearch -x -h -D "cn=user1,ou=People,dc=cas,dc=local" -W -b "dc=cas,dc=local" cn
+Enter LDAP Password:
+ldap_sasl_bind(SIMPLE): Can't contact LDAP server (-1)
+
+-----
+
+ldapsearch -x -h localhost -D "cn=user1,ou=People,dc=cas,dc=local" -W -b "dc=cas,dc=local" cn
+
+ldapsearch -x -D "cn=admin,dc=cas,dc=local" -W -H ldap://172.22.0.2 -b "ou=People,dc=cas,dc=local"
+
+ldapsearch -x -D "cn=user1,dc=cas,dc=local" -W -H ldap://172.22.0.2 -b "ou=People,dc=cas,dc=local"
+
+root@ldap:/# ldapsearch -h host -LLL -s sub -x -W -b dc=cas,dc=local -Z -D "cn=user1,ou=People,dc=cas,dc=local" ldapfilter attributes
+ldap_start_tls: Can't contact LDAP server (-1)
+Enter LDAP Password:
+ldap_sasl_bind(SIMPLE): Can't contact LDAP server (-1)
+root@ldap:/#
+
+root@ldap:/# ldapsearch -x -D "cn=user1,dc=cas,dc=local" -W -H ldap://172.22.0.2 -b "ou=People,dc=cas,dc=local"
+Enter LDAP Password:
+ldap_sasl_bind(SIMPLE): Can't contact LDAP server (-1)
+root@ldap:/#
 
 ```
 
@@ -681,6 +714,25 @@ Pa$$w0rd301 passe pas, reteste avec des "" ou echapés / \
 ```
 
 https://docs.ruan.dev/docker/openldap-with-ui/
+
+Test Compose Roulet 
+```
+ldap:
+    image: osixia/openldap:1.5.0
+    container_name: ldap
+    command: --copy-service
+    environment:
+        - LDAP_ORGANISATION=cpnv-cas1
+        - LDAP_DOMAIN=cpnv-cas1.ch
+        - "LDAP_BASE_DN=dc=cpnv-cas1,dc=ch"
+        - LDAP_ADMIN_PASSWORD=Passw0rd1999
+        - LDAP_TLS=false
+    ports:
+        - 389:389
+        - 636:636
+    volumes:
+      - ./bootstrap.ldif:/container/service/slapd/assets/config/bootstrap/ldif/41-bootstrap.ldif
+```
 
 ### WordPress
 
@@ -807,3 +859,250 @@ URL : http://10.0.0.100:80
 
 ![](Pasted%20image%2020240206102909.png)
 
+---
+
+Wordpress + LDAP - OKish with 
+
+```yaml
+version: '2'
+services:
+  ldap:
+    image: osixia/openldap:1.2.0
+    container_name: ldap
+    command: --copy-service
+    environment:
+      LDAP_SSL_HELPER_PREFIX: "ldap"
+      LDAP_TLS_VERIFY_CLIENT: "never"
+      LDAP_ORGANISATION: "cas"
+      LDAP_DOMAIN: "cas.local"
+      LDAP_BASE_DN: "dc=cas,dc=local"
+      LDAP_ADMIN_PASSWORD: "password"
+    tty: true
+    stdin_open: true
+    volumes:
+      - ./ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom
+    ports:
+      - "389:389"
+      - "636:636"
+    domainname: "ldap.cas.local" # important: same as hostname
+    hostname: "ldap.cas.local"
+  db:
+    # We use a mariadb image which supports both amd64 & arm64 architecture
+    image: mariadb:10.6.4-focal
+    # If you really want to use MySQL, uncomment the following line
+    #image: mysql:8.0.27
+    command: '--default-authentication-plugin=mysql_native_password'
+    volumes:
+      - db_data:/var/lib/mysql
+    restart: always
+    environment:
+      - MYSQL_ROOT_PASSWORD=somewordpress
+      - MYSQL_DATABASE=wordpress
+      - MYSQL_USER=wordpress
+      - MYSQL_PASSWORD=wordpress
+    expose:
+      - 3306
+      - 33060
+  wordpress:
+    image: wordpress:latest
+    ports:
+      - 80:80
+    restart: always
+    environment:
+      - WORDPRESS_DB_HOST=db
+      - WORDPRESS_DB_USER=wordpress
+      - WORDPRESS_DB_PASSWORD=wordpress
+      - WORDPRESS_DB_NAME=wordpress
+volumes:
+  db_data:
+```
+
+---
+
+## LDAP Suite
+
+```yaml
+version: '3.7'
+services:
+  openldap:
+    image: osixia/openldap:1.5.0
+    command: "--loglevel info"
+    container_name: ldapserver
+    hostname: ldapserver
+    ports:
+      - "389:389"
+      - "636:636"
+    volumes:
+      - ./data/slapd/database:/var/lib/ldap
+      - ./data/slapd/config:/etc/ldap/slapd.d
+      - ./data/certificates:/container/service/slapd/assets/certs
+      - ./ldif:/openldap/ldif
+    environment:
+      - LDAP_ORGANISATION=txvlab
+      - LDAP_DOMAIN=txvlab.local
+      - LDAP_ADMIN_USERNAME=admin
+      - LDAP_ADMIN_PASSWORD=pass123
+      - LDAP_CONFIG_PASSWORD=pass123
+      - "LDAP_BASE_DN=dc=txvlab,dc=local"
+      - LDAP_READONLY_USER=true
+      - LDAP_READONLY_USER_USERNAME=user-ro
+      - LDAP_READONLY_USER_PASSWORD=pass123
+      - LDAP_SEED_INTERNAL_LDIF_PATH=/openldap/ldif
+    networks:
+      - openldap
+ 
+  phpldapadmin:
+    image: osixia/phpldapadmin:0.9.0
+    container_name: phpldapadmin
+    hostname: phpldapadmin
+    ports:
+      - "8000:80"
+    environment:
+      - PHPLDAPADMIN_LDAP_HOSTS=ldapserver
+      - PHPLDAPADMIN_HTTPS=false
+    depends_on:
+      - openldap
+    networks:
+      - openldap
+ 
+networks:
+  openldap:
+    driver: bridge
+```
+
+```
+ldapsearch -x -b "dc=txvlab,dc=local" -H ldap://ldapserver:389 -D "cn=user-ro,dc=txvlab,dc=local" -w pass123
+
+ldapsearch -x -b "dc=txvlab,dc=local" -H ldap://ldapserver:389 -D "cn=admin,dc=txvlab,dc=local" -w pass123
+
+login avec admin et user-ro : OK
+Same sur l'interface web
+```
+
+![](assets/Pasted%20image%2020240220135128.png)
+
+
+### Modif avec CN etc que on veut 
+
+```
+Adresse ldap.cpnv-cas1.ch
+
+Domaine de base dc=cpnv-cas1,dc=ch
+Utilisateur dc=People,dc=cpnv-cas1,dc=ch
+Protocole LDAPS
+
+L'annuaire aura 2 utilisateurs
+- user01 -> password : Pa$$w0rd301
+- user02 -> password : Pa$$w0rd302
+```
+
+```yaml
+version: '3.7'
+services:
+  openldap:
+    image: osixia/openldap:1.5.0
+    command: "--loglevel info"
+    container_name: ldapserver
+    hostname: ldapserver
+    ports:
+      - "389:389"
+      - "636:636"
+    volumes:
+      - ./ldif:/openldap/ldif
+    environment:
+      - LDAP_ORGANISATION=cpnv-cas1
+      - LDAP_DOMAIN=cpnv-cas1.ch
+      - LDAP_ADMIN_USERNAME=admin
+      - LDAP_ADMIN_PASSWORD=pass123
+      - LDAP_CONFIG_PASSWORD=pass123
+      - "LDAP_BASE_DN=dc=cpnv-cas1,dc=ch"
+      - LDAP_READONLY_USER=true
+      - LDAP_READONLY_USER_USERNAME=user-ro
+      - LDAP_READONLY_USER_PASSWORD=pass123
+      - LDAP_SEED_INTERNAL_LDIF_PATH=/openldap/ldif
+    networks:
+      - openldap
+ 
+  phpldapadmin:
+    image: osixia/phpldapadmin:0.9.0
+    container_name: phpldapadmin
+    hostname: phpldapadmin
+    ports:
+      - "8000:80"
+    environment:
+      - PHPLDAPADMIN_LDAP_HOSTS=ldapserver
+      - PHPLDAPADMIN_HTTPS=false
+    depends_on:
+      - openldap
+    networks:
+      - openldap
+ 
+networks:
+  openldap:
+    driver: bridge
+
+```
+
+
+
+```
+# --- OUs -------------------------------------
+
+dn: ou=Groups,dc=cpnv-cas1,dc=ch
+objectClass: organizationalunit
+objectClass: top
+ou: Groups
+
+dn: ou=People,dc=cpnv-cas1,dc=ch
+objectClass: organizationalunit
+objectClass: top
+ou: People
+
+# --- People ----------------------------------
+
+dn: cn=user1,ou=People,dc=cpnv-cas1,dc=ch
+objectClass: person
+objectClass: inetOrgPerson
+objectClass: organizationalPerson
+objectClass: top
+cn: user1
+givenname: User1
+sn: Name1
+userpassword: password1
+uid: 1004
+
+dn: cn=user2,ou=People,dc=cpnv-cas1,dc=ch
+objectClass: person
+objectClass: inetOrgPerson
+objectClass: organizationalPerson
+objectClass: top
+cn: user2
+givenname: User2
+sn: Name2
+userpassword: password2
+uid: 1005
+
+# --- Groups ----------------------------------
+
+dn: cn=Administrator,ou=Groups,dc=cpnv-cas1,dc=ch
+objectClass: groupofuniquenames
+objectClass: top
+ou: Groups
+cn: Administrator
+uniquemember: cn=user1,ou=People,dc=cpnv-cas1,dc=ch
+uniquemember: cn=user2,ou=People,dc=cpnv-cas1,dc=ch
+
+dn: cn=Developers,ou=Groups,dc=cpnv-cas1,dc=ch
+objectClass: groupofuniquenames
+objectClass: top
+ou: Groups
+cn: Administrator
+uniquemember: cn=user1,ou=People,dc=cpnv-cas1,dc=ch
+uniquemember: cn=user2,ou=People,dc=cpnv-cas1,dc=ch
+```
+
+```
+ldapsearch -x -b "dc=cpnv-cas1,dc=ch" -H ldap://ldapserver:389 -D "cn=user-ro,dc=cpnv-cas1,dc=ch" -w pass123
+
+Test OK : ldapsearch & phpmyadmin
+```
